@@ -51,7 +51,7 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="POST" && url.pathname==="/api/command"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    try{
-    const b=await body(req); const prompt=String(b.prompt||"").trim(); const provider=["openai","gateway"].includes(b.provider)?b.provider:"claude";
+    const b=await body(req); const prompt=String(b.prompt||"").trim(); const provider=["claude","gateway"].includes(b.provider) ? b.provider : "openai";
     if(!prompt) return json(res,400,{error:"Vazifa matnini kiriting"});
     const agent=agents.find(a=>a.id===b.agent)||chooseAgent(prompt);
     if(provider==="claude"&&!CLAUDE_API_KEY) return json(res,400,{error:"ANTHROPIC_API_KEY serverda sozlanmagan"});
