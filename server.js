@@ -12,15 +12,15 @@ const AI_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "auto";
 const DATA_FILE = path.join(__dirname, "data.json");
 
 const agents = [
- {id:"jigarim",name:"Jigarim",role:"Bosh yordamchi (robot)",dept:"Boshqaruv",color:"#7aa2ff",keywords:["reja","yakun","fayl","boshqaruv"]},
- {id:"sardor",name:"Sardor",role:"Montajchi",dept:"Video studiya",color:"#ff8a5c",keywords:["montaj","render","mp4","ffmpeg"]},
- {id:"dilnoza",name:"Dilnoza",role:"Muqova dizayneri",dept:"Video studiya",color:"#ff6fa8",keywords:["muqova","cover","jpg","png","dizayn"]},
- {id:"elyor",name:"Elyor",role:"Sifat nazoratchisi",dept:"Video studiya",color:"#58d6a7",keywords:["tekshir","sifat","whisper","transkripsiya"]},
- {id:"ssenariychi",name:"Ssenariychi",role:"Ssenariy muallifi",dept:"Kontent va marketing",color:"#c58bff",keywords:["ssenariy","kurs","matn","md"]},
- {id:"laylo",name:"Laylo",role:"SMM menejer",dept:"Kontent va marketing",color:"#ffd166",keywords:["instagram","telegram","obunachi","marketing"]},
- {id:"otabek",name:"Otabek",role:"Tahlilchi",dept:"Kontent va marketing",color:"#4fd1e8",keywords:["insights","statistika","hisobot","tahlil"]},
- {id:"jamshid",name:"Jamshid",role:"Dasturchi",dept:"Texnik bo‘lim",color:"#9be15d",keywords:["js","html","py","node","npm","server","kod"]},
- {id:"umida",name:"Umida",role:"Xotira kotibi",dept:"Texnik bo‘lim",color:"#f59f7c",keywords:["memory","xotira","eslab qol"]},
+ {id:"jigarim",name:"Jigarim",role:"Bosh AI direktor va шахсий ёрдамчи",dept:"Бошқарув",color:"#7aa2ff",keywords:["reja","boshla","yakun","umumiy","yordam","boshqaruv"]},
+ {id:"sardor",name:"Sardor",role:"MedRep иш жараёнлари агенти",dept:"MedRep",color:"#ff8a5c",keywords:["medrep","shifokor","vrach","shartnoma","uchrashuv","vakil","reprezentativ"]},
+ {id:"dilnoza",name:"Dilnoza",role:"Молия ва бюджет агенти",dept:"Молия",color:"#ff6fa8",keywords:["moliya","pul","budjet","qarz","kredit","xarajat","daromad","foyda"]},
+ {id:"elyor",name:"Elyor",role:"Назоратчи ва сифат текширувчи",dept:"Назорат",color:"#58d6a7",keywords:["tekshir","nazorat","xato","audit","tasdiq","solishtir"]},
+ {id:"ssenariychi",name:"Ssenariychi",role:"Савдо ва мижозлар агенти",dept:"Савдо",color:"#c58bff",keywords:["savdo","sotuv","mijoz","narx","taklif","buyurtma","reja savdo"]},
+ {id:"laylo",name:"Laylo",role:"Кундалик ишлар ва режалаштириш агенти",dept:"Кундалик ишлар",color:"#ffd166",keywords:["bugun","kunlik","eslatma","vazifa","jadval","reja kun","uchrashuv"]},
+ {id:"otabek",name:"Otabek",role:"Таҳлил ва ҳисобот агенти",dept:"Таҳлил",color:"#4fd1e8",keywords:["hisobot","statistika","tahlil","taqqosla","natija","ko‘rsatkich"]},
+ {id:"jamshid",name:"Jamshid",role:"Техник ва автоматлаштириш агенти",dept:"Техник бўлим",color:"#9be15d",keywords:["sayt","kod","dastur","server","api","xatolik","avtomatlashtir"]},
+ {id:"umida",name:"Umida",role:"Маълумот ва хотира котиби",dept:"Маълумотлар",color:"#f59f7c",keywords:["eslab qol","xotira","yozib qo‘y","tarix","ma’lumot","saqla"]},
 ];
 
 function load(){ try{return JSON.parse(fs.readFileSync(DATA_FILE,"utf8"));}catch{return {events:[],tasks:[]};} }
@@ -30,7 +30,7 @@ function body(req){return new Promise((resolve,reject)=>{let s="";req.on("data",
 function authorized(req){return ADMIN_PASSWORD && req.headers["x-admin-password"]===ADMIN_PASSWORD;}
 function chooseAgent(text){const t=text.toLowerCase();return agents.find(a=>a.keywords.some(k=>t.includes(k)))||agents[0];}
 async function askClaude(prompt){
- const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":CLAUDE_API_KEY,"anthropic-version":"2023-06-01"},body:JSON.stringify({model:process.env.CLAUDE_MODEL||"claude-sonnet-4-5",max_tokens:1600,system:"Siz AGENTLAR OFISI tizimidagi yordamchisiz. O‘zbek tilida aniq va amaliy javob bering. Xavfli yoki bajarilmagan ishni bajarildi deb ko‘rsatmang.",messages:[{role:"user",content:prompt}]})});
+ const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":CLAUDE_API_KEY,"anthropic-version":"2023-06-01"},body:JSON.stringify({model:process.env.CLAUDE_MODEL||"claude-sonnet-4-5",max_tokens:1600,system:"Siz AGENTLAR OFISI tizimidagi AI agentisiz. O‘zbek tilida aniq, amaliy va tekshiriladigan javob bering. Faqat o‘zingiz bajargan ishni bajarildi deb ayting. Dorixona nazorati yoki apteka-control modulini taklif qilmang.",messages:[{role:"user",content:prompt}]})});
  const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||"Claude API xatosi"); return (j.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\n");
 }
 async function askGateway(prompt){
@@ -61,7 +61,7 @@ const server=http.createServer(async(req,res)=>{
     const task={id,agent:agent.name,agentId:agent.id,provider,status:"working",prompt,createdAt:new Date().toISOString()};
     d.tasks.push(task); d.events.push({id,agent:agent.name,text:"Vazifani qabul qildi",at:task.createdAt}); save(d);
     try{
-      const fullPrompt="Sizning lavozimingiz: "+agent.role". Vazifa: "+prompt;
+      const fullPrompt="Sizning ismingiz: "+agent.name+". Lavozimingiz: "+agent.role+". Bo‘limingiz: "+agent.dept+". Sizga topshirilgan vazifa bo‘yicha amaliy natija tayyorlang. Noaniq ma’lumotni o‘ylab topmang; yetishmayotgan ma’lumotni alohida ko‘rsating. Dorixona nazorati / apteka-control bu loyihaning qismi emas.\\n\\nVazifa: "+prompt;
       const result=provider==="claude"?await askClaude(fullPrompt):provider==="gateway"?await askGateway(fullPrompt):await askOpenAI(fullPrompt);
       task.status="done"; task.result=result; task.finishedAt=new Date().toISOString();
       d.events.push({id,agent:agent.name,text:"Vazifani yakunladi",at:task.finishedAt}); save(d);
