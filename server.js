@@ -11,7 +11,7 @@ const AI_GATEWAY_URL = (process.env.AI_GATEWAY_URL || "").replace(/\/+$/, "");
 const AI_GATEWAY_TOKEN = process.env.AI_GATEWAY_TOKEN || "";
 const AI_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "auto";
 const DATA_FILE = path.join(__dirname, "data.json");
-const SUPABASE_URL = (process.env.SUPABASE_URL || "https://crpgmrfxhjexyrpvedrl.supabase.co").replace(/\\/+$/, "");
+const SUPABASE_URL = (process.env.SUPABASE_URL || "https://crpgmrfxhjexyrpvedrl.supabase.co").replace(/\/+$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 const agents = [
