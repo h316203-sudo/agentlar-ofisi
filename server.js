@@ -54,6 +54,9 @@ async function askOpenAI(prompt){
  const r=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+OPENAI_API_KEY},body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",messages:[{role:"system",content:"Siz AGENTLAR OFISI tizimidagi yordamchisiz. O‘zbek tilida aniq va amaliy javob bering."},{role:"user",content:prompt}]})});
  const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||"OpenAI API xatosi"); return j.choices?.[0]?.message?.content||"Javob olinmadi";
 }
+async function askProvider(provider,prompt){
+ return provider==="claude"?askClaude(prompt):provider==="gateway"?askGateway(prompt):askOpenAI(prompt);
+}
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost");
  if(req.method==="GET" && url.pathname==="/"){return fs.createReadStream(path.join(__dirname,"public/index.html")).pipe(res);}
@@ -171,9 +174,21 @@ const server=http.createServer(async(req,res)=>{
     try{
       const fullPrompt="Sizning ismingiz: "+agent.name+". Lavozimingiz: "+agent.role+". Bo‘limingiz: "+agent.dept+". Sizga topshirilgan vazifa bo‘yicha amaliy natija tayyorlang. Noaniq ma’lumotni o‘ylab topmang; yetishmayotgan ma’lumotni alohida ko‘rsating. Dorixona nazorati / apteka-control bu loyihaning qismi emas.\n\nVazifa: "+prompt;
       const result=provider==="claude"?await askClaude(fullPrompt):provider==="gateway"?await askGateway(fullPrompt):await askOpenAI(fullPrompt);
-      task.status="done"; task.result=result; task.finishedAt=new Date().toISOString();
-      await supabaseRequest("office_agent_tasks","PATCH",{status:"done",result,finished_at:task.finishedAt},"?id=eq."+id);
-      d.events.push({id,agent:agent.name,text:"Vazifani yakunladi",at:task.finishedAt}); save(d);
+      task.result=result;
+      task.reviewStatus="reviewing"; task.reviewer="Elyor";
+      await supabaseRequest("office_agent_tasks","PATCH",{result,review_status:"reviewing",reviewer_name:"Elyor"},"?id=eq."+id);
+      try{
+        const reviewPrompt="Siz AGENTLAR OFISI bosh nazoratchisi Elyorsiz. Quyidagi agent ishini xolis tekshiring. Tekshiruv mezonlari: vazifaga moslik, mantiqiy izchillik, hisob-kitob va faktlar, bajarilmagan yoki taxmin qilingan qismlar, xavf va keyingi aniq qadam. Natijani o‘zbek tilida qisqa tuzing. Yakunda faqat bitta holat yozing: TASDIQLANDI yoki QAYTA ISHLASH КЕРАК. Agar ma'lumot yetarli bo‘lmasa, buni aniq ayting.\n\nDastlabki vazifa: "+prompt+"\n\nAgent: "+agent.name+"\n\nAgent natijasi:\n"+result;
+        const review=await askProvider(provider,reviewPrompt);
+        task.reviewResult=review; task.reviewStatus=/QAYTA ISHLASH|қайта ишлаш/i.test(review)?"needs_revision":"approved";
+        task.reviewedAt=new Date().toISOString();
+      }catch(reviewError){
+        task.reviewStatus="failed"; task.reviewResult="Назоратчи текшируви амалга ошмади: "+reviewError.message;
+        task.reviewedAt=new Date().toISOString();
+      }
+      task.status="done"; task.finishedAt=new Date().toISOString();
+      await supabaseRequest("office_agent_tasks","PATCH",{status:"done",review_status:task.reviewStatus,review_result:task.reviewResult,reviewed_at:task.reviewedAt,finished_at:task.finishedAt},"?id=eq."+id);
+      d.events.push({id,agent:agent.name,text:"Вазифани якунлади · Elyor назорати: "+task.reviewStatus,at:task.finishedAt}); save(d);
       return json(res,200,{task});
     }catch(e){task.status="failed";task.error=e.message;try{await supabaseRequest("office_agent_tasks","PATCH",{status:"failed",error:e.message,finished_at:new Date().toISOString()},"?id=eq."+id)}catch{}save(d);return json(res,502,{error:e.message,task});}
    }catch(e){return json(res,400,{error:e.message});}
