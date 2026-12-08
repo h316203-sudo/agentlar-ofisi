@@ -115,16 +115,17 @@ const server=http.createServer(async(req,res)=>{
     const account=String(b.account_label||"MT5 / Exness").slice(0,100);
     const notes=String(b.notes||"").slice(0,1000);
     const hash=crypto.createHash("sha256").update([tradeDate,account,closed,gross.toFixed(2),commission.toFixed(2),swap.toFixed(2),notes].join("|")).digest("hex");
-    const report=(await supabaseRequest("trading_daily_reports","POST",{trade_date:tradeDate,account_label:account,closed_trades:closed,gross_profit:gross,commission,swap,net_result:net,currency:"USD",notes,source:"manual",source_hash:hash}))[0];
-    const tx=[];
-    if(net>0){
-      tx.push({transaction_date:tradeDate,transaction_type:"trading_income",amount:Number((net*.90).toFixed(2)),currency:"USD",description:"Trading AI: соф фойданинг 90% қисми",source_report_id:report.id});
-      tx.push({transaction_date:tradeDate,transaction_type:"trading_reserve",amount:Number((net*.10).toFixed(2)),currency:"USD",description:"Trading AI: соф фойданинг 10% захираси",source_report_id:report.id});
-    }else if(net<0){
-      tx.push({transaction_date:tradeDate,transaction_type:"trading_loss",amount:Number(Math.abs(net).toFixed(2)),currency:"USD",description:"Trading AI: кунлик соф зарар",source_report_id:report.id});
-    }
-    if(tx.length) await supabaseRequest("daily_ai_transactions","POST",tx);
-    return json(res,201,{report,transactions:tx,split:net>0?{daily_income:Number((net*.9).toFixed(2)),reserve:Number((net*.1).toFixed(2))}:{loss:Number(Math.abs(net).toFixed(2))}});
+    const result=await supabaseRequest("rpc/record_trading_report","POST",{
+      p_trade_date:tradeDate,
+      p_account_label:account,
+      p_closed_trades:closed,
+      p_gross_profit:gross,
+      p_commission:commission,
+      p_swap:swap,
+      p_notes:notes,
+      p_source_hash:hash
+    });
+    return json(res,201,result);
    }catch(e){
     if(String(e.message).includes("duplicate key")) return json(res,409,{error:"Бу кун учун худди шу ҳисобот аввал киритилган"});
     return json(res,400,{error:e.message});
