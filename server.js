@@ -7,6 +7,7 @@ const PORT = process.env.PORT || 3200;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const CLAUDE_API_KEY = process.env.ANTHROPIC_API_KEY || "";
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
+const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "";
 const AI_GATEWAY_URL = (process.env.AI_GATEWAY_URL || "").replace(/\/+$/, "");
 const AI_GATEWAY_TOKEN = process.env.AI_GATEWAY_TOKEN || "";
 const AI_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "auto";
@@ -54,15 +55,19 @@ async function askOpenAI(prompt){
  const r=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+OPENAI_API_KEY},body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",messages:[{role:"system",content:"Siz AGENTLAR OFISI tizimidagi yordamchisiz. O‘zbek tilida aniq va amaliy javob bering."},{role:"user",content:prompt}]})});
  const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||"OpenAI API xatosi"); return j.choices?.[0]?.message?.content||"Javob olinmadi";
 }
+async function askOpenRouter(prompt){
+ const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+OPENROUTER_API_KEY,"HTTP-Referer":"https://agentlar-ofisi.onrender.com","X-OpenRouter-Title":"Agentlar Ofisi"},body:JSON.stringify({model:process.env.OPENROUTER_MODEL||"openai/gpt-4o-mini",messages:[{role:"system",content:"Siz AGENTLAR OFISI tizimidagi AI agentisiz. O‘zbek tilida aniq, amaliy va tekshiriladigan javob bering. Faqat o‘zingiz bajargan ishni bajarildi deb ayting. Dorixona nazorati yoki apteka-control modulini taklif qilmang."},{role:"user",content:prompt}]})});
+ const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||j.message||"OpenRouter API xatosi"); return j.choices?.[0]?.message?.content||"Javob olinmadi";
+}
 async function askProvider(provider,prompt){
- return provider==="claude"?askClaude(prompt):provider==="gateway"?askGateway(prompt):askOpenAI(prompt);
+ return provider==="claude"?askClaude(prompt):provider==="gateway"?askGateway(prompt):provider==="openrouter"?askOpenRouter(prompt):askOpenAI(prompt);
 }
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost");
  if(req.method==="GET" && url.pathname==="/"){return fs.createReadStream(path.join(__dirname,"public/index.html")).pipe(res);}
  if(req.method==="GET" && url.pathname==="/api/status"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
-   const d=load(); return json(res,200,{agents,events:d.events.slice(-40).reverse(),tasks:d.tasks.slice(-30).reverse(),providers:{claude:!!CLAUDE_API_KEY,openai:!!OPENAI_API_KEY,gateway:!!AI_GATEWAY_URL&&!!AI_GATEWAY_TOKEN}});
+   const d=load(); return json(res,200,{agents,events:d.events.slice(-40).reverse(),tasks:d.tasks.slice(-30).reverse(),providers:{claude:!!CLAUDE_API_KEY,openai:!!OPENAI_API_KEY,openrouter:!!OPENROUTER_API_KEY,gateway:!!AI_GATEWAY_URL&&!!AI_GATEWAY_TOKEN}});
  }
  if(req.method==="GET" && url.pathname==="/api/daily/summary"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
@@ -161,11 +166,12 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="POST" && url.pathname==="/api/command"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    try{
-    const b=await body(req); const prompt=String(b.prompt||"").trim(); const provider=["claude","gateway"].includes(b.provider) ? b.provider : "openai";
+    const b=await body(req); const prompt=String(b.prompt||"").trim(); const provider=["claude","gateway","openrouter"].includes(b.provider) ? b.provider : "openai";
     if(!prompt) return json(res,400,{error:"Vazifa matnini kiriting"});
     const agent=agents.find(a=>a.id===b.agent)||chooseAgent(prompt);
     if(provider==="claude"&&!CLAUDE_API_KEY) return json(res,400,{error:"ANTHROPIC_API_KEY serverda sozlanmagan"});
     if(provider==="openai"&&!OPENAI_API_KEY) return json(res,400,{error:"OPENAI_API_KEY serverda sozlanmagan"});
+    if(provider==="openrouter"&&!OPENROUTER_API_KEY) return json(res,400,{error:"OPENROUTER_API_KEY Render serverida sozlanmagan"});
     if(provider==="gateway"&&(!AI_GATEWAY_URL||!AI_GATEWAY_TOKEN)) return json(res,400,{error:"AI_GATEWAY_URL yoki AI_GATEWAY_TOKEN serverda sozlanmagan"});
     const id=Date.now().toString(36); const d=load();
     const task={id,agent:agent.name,agentId:agent.id,provider,status:"working",prompt,createdAt:new Date().toISOString()};
@@ -173,7 +179,7 @@ const server=http.createServer(async(req,res)=>{
     d.tasks.push(task); d.events.push({id,agent:agent.name,text:"Vazifani qabul qildi",at:task.createdAt}); save(d);
     try{
       const fullPrompt="Sizning ismingiz: "+agent.name+". Lavozimingiz: "+agent.role+". Bo‘limingiz: "+agent.dept+". Sizga topshirilgan vazifa bo‘yicha amaliy natija tayyorlang. Noaniq ma’lumotni o‘ylab topmang; yetishmayotgan ma’lumotni alohida ko‘rsating. Dorixona nazorati / apteka-control bu loyihaning qismi emas.\n\nVazifa: "+prompt;
-      const result=provider==="claude"?await askClaude(fullPrompt):provider==="gateway"?await askGateway(fullPrompt):await askOpenAI(fullPrompt);
+      const result=await askProvider(provider,fullPrompt);
       task.result=result;
       task.reviewStatus="reviewing"; task.reviewer="Elyor";
       await supabaseRequest("office_agent_tasks","PATCH",{result,review_status:"reviewing",reviewer_name:"Elyor"},"?id=eq."+id);
