@@ -1,6 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const PORT = process.env.PORT || 3200;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
@@ -10,6 +11,8 @@ const AI_GATEWAY_URL = (process.env.AI_GATEWAY_URL || "").replace(/\/+$/, "");
 const AI_GATEWAY_TOKEN = process.env.AI_GATEWAY_TOKEN || "";
 const AI_GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "auto";
 const DATA_FILE = path.join(__dirname, "data.json");
+const SUPABASE_URL = (process.env.SUPABASE_URL || "https://crpgmrfxhjexyrpvedrl.supabase.co").replace(/\\/+$/, "");
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 const agents = [
  {id:"jigarim",name:"Jigarim",role:"Bosh AI direktor va шахсий ёрдамчи",dept:"Бошқарув",color:"#7aa2ff",keywords:["reja","boshla","yakun","umumiy","yordam","boshqaruv"]},
@@ -29,6 +32,16 @@ function json(res,code,obj){res.writeHead(code,{"content-type":"application/json
 function body(req){return new Promise((resolve,reject)=>{let s="";req.on("data",c=>{s+=c;if(s.length>100000)reject(new Error("So‘rov juda katta"));});req.on("end",()=>{try{resolve(JSON.parse(s||"{}"));}catch{reject(new Error("JSON xato"));}});});}
 function authorized(req){return ADMIN_PASSWORD && req.headers["x-admin-password"]===ADMIN_PASSWORD;}
 function chooseAgent(text){const t=text.toLowerCase();return agents.find(a=>a.keywords.some(k=>t.includes(k)))||agents[0];}
+async function supabaseRequest(table, method="GET", payload=null, query=""){
+ if(!SUPABASE_SERVICE_ROLE_KEY) throw new Error("SUPABASE_SERVICE_ROLE_KEY Render serverida sozlanmagan");
+ const r=await fetch(SUPABASE_URL+"/rest/v1/"+table+(query||""),{
+  method,headers:{"apikey":SUPABASE_SERVICE_ROLE_KEY,"authorization":"Bearer "+SUPABASE_SERVICE_ROLE_KEY,"content-type":"application/json","prefer":"return=representation"},
+  body:payload?JSON.stringify(payload):undefined
+ });
+ const t=await r.text(); let data; try{data=t?JSON.parse(t):null}catch{data=t}
+ if(!r.ok) throw new Error(data?.message||data?.hint||"Supabase bazasiga yozishda xatolik");
+ return data;
+}
 async function askClaude(prompt){
  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":CLAUDE_API_KEY,"anthropic-version":"2023-06-01"},body:JSON.stringify({model:process.env.CLAUDE_MODEL||"claude-sonnet-4-5",max_tokens:1600,system:"Siz AGENTLAR OFISI tizimidagi AI agentisiz. O‘zbek tilida aniq, amaliy va tekshiriladigan javob bering. Faqat o‘zingiz bajargan ishni bajarildi deb ayting. Dorixona nazorati yoki apteka-control modulini taklif qilmang.",messages:[{role:"user",content:prompt}]})});
  const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||"Claude API xatosi"); return (j.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\n");
@@ -47,6 +60,40 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="GET" && url.pathname==="/api/status"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    const d=load(); return json(res,200,{agents,events:d.events.slice(-40).reverse(),tasks:d.tasks.slice(-30).reverse(),providers:{claude:!!CLAUDE_API_KEY,openai:!!OPENAI_API_KEY,gateway:!!AI_GATEWAY_URL&&!!AI_GATEWAY_TOKEN}});
+ }
+ if(req.method==="GET" && url.pathname==="/api/trading/reports"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const rows=await supabaseRequest("trading_daily_reports","GET",null,"?select=*&order=trade_date.desc,created_at.desc&limit=30");
+    return json(res,200,{reports:rows||[]});
+   }catch(e){return json(res,503,{error:e.message});}
+ }
+ if(req.method==="POST" && url.pathname==="/api/trading/report"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const b=await body(req);
+    const tradeDate=String(b.trade_date||"");
+    const gross=Number(b.gross_profit), commission=Number(b.commission), swap=Number(b.swap), closed=Number(b.closed_trades);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(tradeDate) || ![gross,commission,swap,closed].every(Number.isFinite) || closed<0 || !Number.isInteger(closed))
+      return json(res,400,{error:"Сана, ёпилган савдолар сони ва молиявий қийматларни тўғри киритинг"});
+    const net=Number((gross+commission+swap).toFixed(2));
+    const account=String(b.account_label||"MT5 / Exness").slice(0,100);
+    const notes=String(b.notes||"").slice(0,1000);
+    const hash=crypto.createHash("sha256").update([tradeDate,account,closed,gross.toFixed(2),commission.toFixed(2),swap.toFixed(2),notes].join("|")).digest("hex");
+    const report=(await supabaseRequest("trading_daily_reports","POST",{trade_date:tradeDate,account_label:account,closed_trades:closed,gross_profit:gross,commission,swap,net_result:net,currency:"USD",notes,source:"manual",source_hash:hash}))[0];
+    const tx=[];
+    if(net>0){
+      tx.push({transaction_date:tradeDate,transaction_type:"trading_income",amount:Number((net*.90).toFixed(2)),currency:"USD",description:"Trading AI: соф фойданинг 90% қисми",source_report_id:report.id});
+      tx.push({transaction_date:tradeDate,transaction_type:"trading_reserve",amount:Number((net*.10).toFixed(2)),currency:"USD",description:"Trading AI: соф фойданинг 10% захираси",source_report_id:report.id});
+    }else if(net<0){
+      tx.push({transaction_date:tradeDate,transaction_type:"trading_loss",amount:Number(Math.abs(net).toFixed(2)),currency:"USD",description:"Trading AI: кунлик соф зарар",source_report_id:report.id});
+    }
+    if(tx.length) await supabaseRequest("daily_ai_transactions","POST",tx);
+    return json(res,201,{report,transactions:tx,split:net>0?{daily_income:Number((net*.9).toFixed(2)),reserve:Number((net*.1).toFixed(2))}:{loss:Number(Math.abs(net).toFixed(2))}});
+   }catch(e){
+    if(String(e.message).includes("duplicate key")) return json(res,409,{error:"Бу кун учун худди шу ҳисобот аввал киритилган"});
+    return json(res,400,{error:e.message});
+   }
  }
  if(req.method==="POST" && url.pathname==="/api/command"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
