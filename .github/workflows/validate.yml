@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  syntax-check:
+  syntax-and-smoke:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -18,3 +18,37 @@ jobs:
           node-version: 20
       - name: Check server JavaScript syntax
         run: node --check server.js
+      - name: Smoke test server startup and routes
+        run: |
+          node <<'NODE'
+          const { spawn } = require("node:child_process");
+          const child = spawn(process.execPath, ["server.js"], {
+            env: { ...process.env, PORT: "3210", ADMIN_PASSWORD: "ci-test" },
+            stdio: "ignore"
+          });
+          const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+          (async () => {
+            try {
+              let health;
+              for (let i = 0; i < 30; i++) {
+                try {
+                  health = await fetch("http://127.0.0.1:3210/health");
+                  if (health.ok) break;
+                } catch {}
+                await wait(300);
+              }
+              if (!health || !health.ok) throw new Error("Health endpoint did not respond");
+              const status = await health.json();
+              if (status.ok !== true) throw new Error("Unexpected health response");
+              const home = await fetch("http://127.0.0.1:3210/");
+              const html = await home.text();
+              if (!home.ok || !html.includes("AGENTLAR")) throw new Error("Home page did not load");
+              process.stdout.write("Smoke test passed: /health and /\n");
+            } finally {
+              child.kill("SIGTERM");
+            }
+          })().catch(error => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
