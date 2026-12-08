@@ -186,9 +186,19 @@ const server=http.createServer(async(req,res)=>{
         task.reviewStatus="failed"; task.reviewResult="Назоратчи текшируви амалга ошмади: "+reviewError.message;
         task.reviewedAt=new Date().toISOString();
       }
+      task.directorStatus="summarizing"; task.director="Jigarim";
+      await supabaseRequest("office_agent_tasks","PATCH",{director_status:"pending",director_name:"Jigarim"},"?id=eq."+id);
+      try{
+        const directorPrompt="Siz AGENTLAR OFISI bosh direktori Jigarim. Agent va nazoratchi natijalarini birlashtirib, rahbar uchun yakuniy xulosa tayyorlang. 1) bajarilgan ish, 2) Elyor nazorati xulosasi, 3) tasdiqlangan/tasdiqlanmagan nuqtalar, 4) keyingi aniq harakat va mas'ul agent. Faqat berilgan ma'lumotga tayaning, bajarilmagan ishni bajarildi demang.\n\nVazifa: "+prompt+"\n\nIjrochi agent: "+agent.name+"\n\nIjrochi natijasi:\n"+result+"\n\nElyor nazorati ("+task.reviewStatus+"):\n"+(task.reviewResult||"Nazorat xulosasi yo‘q");
+        task.directorSummary=await askProvider(provider,directorPrompt);
+        task.directorStatus="summarized"; task.directorReviewedAt=new Date().toISOString();
+      }catch(directorError){
+        task.directorStatus="failed"; task.directorSummary="Bosh direktor xulosasi tayyorlanmadi: "+directorError.message;
+        task.directorReviewedAt=new Date().toISOString();
+      }
       task.status="done"; task.finishedAt=new Date().toISOString();
-      await supabaseRequest("office_agent_tasks","PATCH",{status:"done",review_status:task.reviewStatus,review_result:task.reviewResult,reviewed_at:task.reviewedAt,finished_at:task.finishedAt},"?id=eq."+id);
-      d.events.push({id,agent:agent.name,text:"Вазифани якунлади · Elyor назорати: "+task.reviewStatus,at:task.finishedAt}); save(d);
+      await supabaseRequest("office_agent_tasks","PATCH",{status:"done",review_status:task.reviewStatus,review_result:task.reviewResult,reviewed_at:task.reviewedAt,director_status:task.directorStatus,director_name:"Jigarim",director_summary:task.directorSummary,director_reviewed_at:task.directorReviewedAt,finished_at:task.finishedAt},"?id=eq."+id);
+      d.events.push({id,agent:agent.name,text:"Vazifa yakunlandi · Elyor: "+task.reviewStatus+" · Jigarim: "+task.directorStatus,at:task.finishedAt}); save(d);
       return json(res,200,{task});
     }catch(e){task.status="failed";task.error=e.message;try{await supabaseRequest("office_agent_tasks","PATCH",{status:"failed",error:e.message,finished_at:new Date().toISOString()},"?id=eq."+id)}catch{}save(d);return json(res,502,{error:e.message,task});}
    }catch(e){return json(res,400,{error:e.message});}
