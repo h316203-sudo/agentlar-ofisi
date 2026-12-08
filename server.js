@@ -146,6 +146,15 @@ const server=http.createServer(async(req,res)=>{
     return json(res,400,{error:e.message});
    }
  }
+ if(req.method==="GET" && url.pathname==="/api/agent/tasks"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const rows=await supabaseRequest("office_agent_tasks","GET",null,"?select=*&order=created_at.desc&limit=50");
+    const counts={total:(rows||[]).length,working:0,done:0,failed:0};
+    for(const r of (rows||[])) if(counts[r.status]!==undefined) counts[r.status]++;
+    return json(res,200,{tasks:rows||[],counts});
+   }catch(e){return json(res,503,{error:e.message});}
+ }
  if(req.method==="POST" && url.pathname==="/api/command"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    try{
@@ -157,14 +166,16 @@ const server=http.createServer(async(req,res)=>{
     if(provider==="gateway"&&(!AI_GATEWAY_URL||!AI_GATEWAY_TOKEN)) return json(res,400,{error:"AI_GATEWAY_URL yoki AI_GATEWAY_TOKEN serverda sozlanmagan"});
     const id=Date.now().toString(36); const d=load();
     const task={id,agent:agent.name,agentId:agent.id,provider,status:"working",prompt,createdAt:new Date().toISOString()};
+    await supabaseRequest("office_agent_tasks","POST",{id,agent_id:agent.id,agent_name:agent.name,provider,status:"working",prompt,created_at:task.createdAt});
     d.tasks.push(task); d.events.push({id,agent:agent.name,text:"Vazifani qabul qildi",at:task.createdAt}); save(d);
     try{
       const fullPrompt="Sizning ismingiz: "+agent.name+". Lavozimingiz: "+agent.role+". Bo‘limingiz: "+agent.dept+". Sizga topshirilgan vazifa bo‘yicha amaliy natija tayyorlang. Noaniq ma’lumotni o‘ylab topmang; yetishmayotgan ma’lumotni alohida ko‘rsating. Dorixona nazorati / apteka-control bu loyihaning qismi emas.\n\nVazifa: "+prompt;
       const result=provider==="claude"?await askClaude(fullPrompt):provider==="gateway"?await askGateway(fullPrompt):await askOpenAI(fullPrompt);
       task.status="done"; task.result=result; task.finishedAt=new Date().toISOString();
+      await supabaseRequest("office_agent_tasks","PATCH",{status:"done",result,finished_at:task.finishedAt},"?id=eq."+id);
       d.events.push({id,agent:agent.name,text:"Vazifani yakunladi",at:task.finishedAt}); save(d);
       return json(res,200,{task});
-    }catch(e){task.status="failed";task.error=e.message;save(d);return json(res,502,{error:e.message,task});}
+    }catch(e){task.status="failed";task.error=e.message;try{await supabaseRequest("office_agent_tasks","PATCH",{status:"failed",error:e.message,finished_at:new Date().toISOString()},"?id=eq."+id)}catch{}save(d);return json(res,502,{error:e.message,task});}
    }catch(e){return json(res,400,{error:e.message});}
  }
  if(req.method==="GET" && url.pathname==="/health") return json(res,200,{ok:true});
