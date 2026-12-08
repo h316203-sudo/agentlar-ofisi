@@ -74,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
     const b=await body(req);
     const tradeDate=String(b.trade_date||"");
     const gross=Number(b.gross_profit), commission=Number(b.commission), swap=Number(b.swap), closed=Number(b.closed_trades);
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(tradeDate) || ![gross,commission,swap,closed].every(Number.isFinite) || closed<0 || !Number.isInteger(closed))
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(tradeDate) || ![gross,commission,swap,closed].every(Number.isFinite) || closed<0 || !Number.isInteger(closed))
       return json(res,400,{error:"Сана, ёпилган савдолар сони ва молиявий қийматларни тўғри киритинг"});
     const net=Number((gross+commission+swap).toFixed(2));
     const account=String(b.account_label||"MT5 / Exness").slice(0,100);
