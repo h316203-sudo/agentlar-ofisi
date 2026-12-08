@@ -61,6 +61,41 @@ const server=http.createServer(async(req,res)=>{
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    const d=load(); return json(res,200,{agents,events:d.events.slice(-40).reverse(),tasks:d.tasks.slice(-30).reverse(),providers:{claude:!!CLAUDE_API_KEY,openai:!!OPENAI_API_KEY,gateway:!!AI_GATEWAY_URL&&!!AI_GATEWAY_TOKEN}});
  }
+ if(req.method==="GET" && url.pathname==="/api/daily/summary"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
+    if(!/^\\d{4}-\\d{2}$/.test(month)) return json(res,400,{error:"Ой формати YYYY-MM бўлиши керак"});
+    const start=month+"-01";
+    const end=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10);
+    const rows=await supabaseRequest("daily_ai_transactions","GET",null,"?select=*&transaction_date=gte."+start+"&transaction_date=lt."+end+"&order=transaction_date.desc,created_at.desc");
+    const budgets=await supabaseRequest("daily_ai_budgets","GET",null,"?select=*&month_start=eq."+start+"&limit=1");
+    const totals={UZS:{income:0,expense:0,trading:0,reserve:0,loss:0},USD:{income:0,expense:0,trading:0,reserve:0,loss:0}};
+    for(const x of (rows||[])){const c=totals[x.currency]||(totals[x.currency]={income:0,expense:0,trading:0,reserve:0,loss:0});const a=Number(x.amount);if(x.transaction_type==="expense")c.expense+=a;else if(x.transaction_type==="other_income")c.income+=a;else if(x.transaction_type==="trading_income")c.trading+=a;else if(x.transaction_type==="trading_reserve")c.reserve+=a;else if(x.transaction_type==="trading_loss")c.loss+=a;}
+    return json(res,200,{month,transactions:rows||[],budget:(budgets||[])[0]||null,totals});
+   }catch(e){return json(res,503,{error:e.message});}
+ }
+ if(req.method==="POST" && url.pathname==="/api/daily/transaction"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const b=await body(req),date=String(b.transaction_date||""),type=String(b.transaction_type||""),amount=Number(b.amount),currency=String(b.currency||"UZS"),category=String(b.category||"Бошқа").slice(0,80),description=String(b.description||"").slice(0,300);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!Number.isFinite(amount)||amount<=0||!["expense","other_income"].includes(type)||!["UZS","USD"].includes(currency)||!description) return json(res,400,{error:"Сана, тур, сумма, валюта ва изоҳни тўғри киритинг"});
+    const row=(await supabaseRequest("daily_ai_transactions","POST",{transaction_date:date,transaction_type:type,amount,currency,category,description}))[0];
+    return json(res,201,{transaction:row});
+   }catch(e){return json(res,400,{error:e.message});}
+ }
+ if(req.method==="POST" && url.pathname==="/api/daily/budget"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const b=await body(req),month=String(b.month||""),amount=Number(b.monthly_budget),currency=String(b.currency||"UZS");
+    if(!/^\\d{4}-\\d{2}$/.test(month)||!Number.isFinite(amount)||amount<0||!["UZS","USD"].includes(currency)) return json(res,400,{error:"Ой, бюджет ва валютани тўғри киритинг"});
+    const start=month+"-01";
+    const existing=await supabaseRequest("daily_ai_budgets","GET",null,"?select=id&month_start=eq."+start+"&limit=1");
+    const payload={month_start:start,monthly_budget:amount,currency,updated_at:new Date().toISOString()};
+    const saved=existing.length?await supabaseRequest("daily_ai_budgets","PATCH",payload,"?id=eq."+existing[0].id):await supabaseRequest("daily_ai_budgets","POST",payload);
+    return json(res,200,{budget:saved[0]||payload});
+   }catch(e){return json(res,400,{error:e.message});}
+ }
  if(req.method==="GET" && url.pathname==="/api/trading/reports"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    try{
