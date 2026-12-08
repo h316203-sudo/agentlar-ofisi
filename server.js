@@ -96,6 +96,21 @@ const server=http.createServer(async(req,res)=>{
     return json(res,200,{budget:saved[0]||payload});
    }catch(e){return json(res,400,{error:e.message});}
  }
+ if(req.method==="GET" && url.pathname==="/api/trading/summary"){
+   if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
+   try{
+    const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
+    if(!/^\\d{4}-\\d{2}$/.test(month)) return json(res,400,{error:"Ой формати YYYY-MM бўлиши керак"});
+    const start=month+"-01";
+    const end=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10);
+    const rows=await supabaseRequest("trading_daily_reports","GET",null,"?select=*&trade_date=gte."+start+"&trade_date=lt."+end+"&order=trade_date.asc");
+    const summary=(rows||[]).reduce((a,r)=>{a.reports++;a.closed_trades+=Number(r.closed_trades||0);a.gross_profit+=Number(r.gross_profit||0);a.commission+=Number(r.commission||0);a.swap+=Number(r.swap||0);a.net_result+=Number(r.net_result||0);return a;},{reports:0,closed_trades:0,gross_profit:0,commission:0,swap:0,net_result:0});
+    summary.daily_ai=summary.net_result>0?Number((summary.net_result*.9).toFixed(2)):0;
+    summary.reserve=summary.net_result>0?Number((summary.net_result*.1).toFixed(2)):0;
+    summary.loss=summary.net_result<0?Math.abs(summary.net_result):0;
+    return json(res,200,{month,summary,reports:rows||[]});
+   }catch(e){return json(res,503,{error:e.message});}
+ }
  if(req.method==="GET" && url.pathname==="/api/trading/reports"){
    if(!authorized(req)) return json(res,401,{error:"Parol noto‘g‘ri"});
    try{
