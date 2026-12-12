@@ -56,7 +56,7 @@ async function askOpenAI(prompt){
  const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||"OpenAI API xatosi"); return j.choices?.[0]?.message?.content||"Javob olinmadi";
 }
 async function askOpenRouter(prompt){
- const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+OPENROUTER_API_KEY,"HTTP-Referer":"https://agentlar-ofisi.onrender.com","X-OpenRouter-Title":"Agentlar Ofisi"},body:JSON.stringify({model:process.env.OPENROUTER_MODEL||"openai/gpt-4o-mini",messages:[{role:"system",content:"Siz AGENTLAR OFISI tizimidagi AI agentisiz. O‘zbek tilida aniq, amaliy va tekshiriladigan javob bering. Faqat o‘zingiz bajargan ishni bajarildi deb ayting. Dorixona nazorati yoki apteka-control modulini taklif qilmang."},{role:"user",content:prompt}]})});
+ const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+OPENROUTER_API_KEY,"HTTP-Referer":"https://agentlar-ofisi.onrender.com","X-OpenRouter-Title":"Agentlar Ofisi"},body:JSON.stringify({model:process.env.OPENROUTER_MODEL||"openrouter/free",messages:[{role:"system",content:"Siz AGENTLAR OFISI tizimidagi AI agentisiz. O‘zbek tilida aniq, amaliy va tekshiriladigan javob bering. Faqat o‘zingiz bajargan ishni bajarildi deb ayting. Dorixona nazorati yoki apteka-control modulini taklif qilmang."},{role:"user",content:prompt}]})});
  const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||j.message||"OpenRouter API xatosi"); return j.choices?.[0]?.message?.content||"Javob olinmadi";
 }
 async function askProvider(provider,prompt){
