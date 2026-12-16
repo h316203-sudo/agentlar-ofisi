@@ -1,6 +1,44 @@
 <!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1020"><title>AGENTLAR OFISI</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0b1020;color:#e8edf8;font:15px system-ui,Arial}header{padding:18px 16px;background:#111a2d;border-bottom:1px solid #25324a;position:sticky;top:0;z-index:2}h1{font-size:19px;margin:0}small,.muted{color:#98a7c2}.wrap{max-width:1100px;margin:auto;padding:14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.agent,.panel{background:#121d32;border:1px solid #273651;border-radius:14px;padding:13px}.agent{border-left:4px solid var(--c)}.agent b{display:block}.agent small{font-size:12px}.status{font-size:12px;color:#7ee0b1;margin-top:8px}.panel{margin-top:14px}label{display:block;margin:10px 0 6px;color:#b8c5dc}input,textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid #34445f;background:#0c1527;color:#fff;font:inherit}textarea{min-height:100px;resize:vertical}button{background:#547df5;color:white;border:0;border-radius:10px;padding:12px 16px;font-weight:700;width:100%;margin-top:10px}.row{display:flex;gap:9px;align-items:center}.row>*{flex:1}.result{white-space:pre-wrap;line-height:1.5;background:#0c1527;border-radius:10px;padding:12px;margin-top:12px}.event{padding:9px 0;border-bottom:1px solid #26344c;font-size:13px}.pill{display:inline-block;background:#1d3150;padding:4px 8px;border-radius:20px;font-size:11px;color:#c4d5f3}.hidden{display:none}@media(max-width:650px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:10px}.agent{padding:10px}}@media(max-width:360px){.grid{grid-template-columns:1fr}}
-</style></head><body><header><div class="wrap" style="padding:0"><h1>🏢 AGENTLAR OFISI</h1><small>Bulutli AI boshqaruv paneli · Telefon uchun</small></div></header><main class="wrap">
+
+/* Desktop dashboard layout; mobile layout remains unchanged */
+@media(min-width:1000px){
+ body{font-size:15px;background:#080e1b}
+ header{padding:18px 28px}
+ header .wrap{max-width:1560px!important}
+ header h1{font-size:24px;letter-spacing:.2px}
+ header small{font-size:13px}
+ main.wrap{max-width:1560px;padding:24px 28px}
+ #login{max-width:520px;margin:7vh auto;padding:28px}
+ #app:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+ #app>.row,#app>h3,#agents{grid-column:1/-1}
+ #app>h3{font-size:21px;margin:6px 0 -6px}
+ #app>.row{padding:12px 16px;background:#111c30;border:1px solid #263754;border-radius:14px;flex-wrap:wrap}
+ #app>.row .pill{font-size:12px;padding:7px 12px}
+ #agents{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+ .agent,.panel{border-radius:16px;padding:20px;background:linear-gradient(145deg,#142139,#101a2d);border-color:#2a3b5b;box-shadow:0 8px 24px #0002}
+ .agent{min-height:112px}
+ .agent b{font-size:16px;margin-bottom:5px}
+ .agent small{font-size:13px;line-height:1.5}
+ .panel{margin-top:0}
+ .panel h3{font-size:18px;margin:0 0 14px}
+ #app>section:nth-of-type(1){grid-column:1}
+ #app>section:nth-of-type(2){grid-column:2}
+ #tradingPanel,#dailyPanel{grid-column:span 1}
+ #app>section:last-child{grid-column:1/-1}
+ input,textarea,select{padding:13px 14px}
+ textarea{min-height:130px}
+ button{width:auto;min-width:180px;padding:13px 20px;cursor:pointer}
+ button:hover{filter:brightness(1.09)}
+ .result{padding:15px}
+ #events{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+}
+@media(min-width:1400px){
+ #app{gap:22px!important}
+ #agents{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #tradingPanel,#dailyPanel{padding:24px}
+}
+</style></head><body><header><div class="wrap" style="padding:0"><h1>🏢 AGENTLAR OFISI</h1><small>Bulutli AI boshqaruv paneli · Telefon va kompyuter uchun</small></div></header><main class="wrap">
 <section id="login" class="panel"><b>Ofisga kirish</b><label>Administrator paroli</label><input id="pw" type="password" autocomplete="current-password" placeholder="Server parolini kiriting"><button onclick="login()">Kirish</button><p id="loginErr" class="muted"></p></section>
 <div id="app" class="hidden"><div class="row"><span class="pill" id="claudeState">Claude: tekshirilmoqda</span><span class="pill" id="openaiState">OpenAI: tekshirilmoqda</span><span class="pill" id="openrouterState">OpenRouter: tekshirilmoqda</span><span class="pill" id="gatewayState">Termux Gateway: tekshirilmoqda</span></div>
 <h3>AI jamoa — 9 agent</h3><div class="grid" id="agents"></div><section class="panel"><h3>🧭 Агентлар назорат журнали</h3><div id="agentAuditStats" class="result">Юкланмоқда...</div><div id="agentAuditList" class="muted">Вазифалар тарихи юкланмоқда...</div></section>
