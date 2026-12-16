@@ -40,7 +40,7 @@ async function supabaseRequest(table, method="GET", payload=null, query=""){
   body:payload?JSON.stringify(payload):undefined
  });
  const t=await r.text(); let data; try{data=t?JSON.parse(t):null}catch{data=t}
- if(!r.ok) throw new Error(data?.message||data?.hint||"Supabase bazasiga yozishda xatolik");
+ if(!r.ok){ const detail=typeof data==="string"?data:(data?.message||data?.hint||JSON.stringify(data||{})); throw new Error("Supabase HTTP "+r.status+": "+String(detail||"No response body").slice(0,500)); }
  return data;
 }
 async function askClaude(prompt){
